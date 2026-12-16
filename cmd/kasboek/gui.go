@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"strings"
 
 	"kasboek"
 )
@@ -47,28 +45,38 @@ func guiHandler(initial string) http.Handler {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"ok": true, "summary": s})
 	})
+	mux.HandleFunc("/api/import", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST {name,text,existing}", http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			Name     string `json:"name"`
+			Text     string `json:"text"`
+			Existing string `json:"existing"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<20)).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		out, err := kasboek.ImportText(req.Name, req.Text, req.Existing, kasboek.ImportOptions{})
+		if err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "journal": out})
+	})
 	// No kasboek.wasm locally: 404 makes the page fall back to the API.
 	return mux
 }
 
 func runGUI(source, addr string) error {
-	initial := kasboek.SampleJournal
-	if strings.HasSuffix(source, ".journal") {
-		b, err := os.ReadFile(source)
-		if err != nil {
-			return err
-		}
-		if _, err := kasboek.ParseJournal(string(b)); err != nil {
-			return err
-		}
-		initial = string(b)
-	} else {
-		j, err := load(source)
-		if err != nil {
-			return err
-		}
-		initial = j.Render()
+	j, err := loadSource(source)
+	if err != nil {
+		return err
 	}
+	initial := j.Render()
 	fmt.Printf("kasboek gui: http://%s/  (Ctrl+C stops; book stays on this machine)\n", addr)
 	return http.ListenAndServe(addr, guiHandler(initial))
 }

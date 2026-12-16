@@ -28,7 +28,8 @@ deterministic validation, tests — and fit it to Dolt.
 ```
 kasboek init <dir>                 create Dolt book + schema
 kasboek check <journal>            parse + validate only
-kasboek import <dir> <journal>     idempotent import, one Dolt commit
+kasboek convert <file|-> [flags]   bank export -> journal text
+kasboek import <dir> <file|->      idempotent import, one Dolt commit
 kasboek balance <dir>              GnuCash sign display (credit-normal +)
 kasboek register <dir> <prefix>    running balance per account
 kasboek report <dir>               balance sheet + income statement
@@ -110,11 +111,51 @@ sample evaluates (6 txns, 8 board rows), unbalanced journal rejected
 with the same error as the CLI. Live on GitHub Pages (from `main`,
 via GitHub Actions): https://lapingvino.github.io/kasboek/
 
+## Import plug: bank exports, no vendor integrations (2026-12-16)
+
+One plug instead of N integrations: a statement file in, exact
+journal out, content-hash IDs make re-importing overlapping
+statements a no-op (verified against a Dolt book: second import of
+the same CSV adds 0 transactions).
+
+Formats (auto-detected by extension, then content): **CSV/TSV**
+(generic bank export — `;`/`,`/tab, EU `1.234,56` or US `1,234.56`,
+day-first or ISO dates, signed amount or debit/credit columns,
+PT/NL/EN/ES/FR header aliases), **OFX/QFX**, **QIF** (categories
+become accounts), **MT940**, **CAMT.053 XML**, **JSON** (simple rows
+or explicit splits), and kasboek `.journal` itself. Positive amount
+= money into `--account` (default `Assets:Bank:Checking`); the
+counterpart is the file's category, else the first matching
+`--rule pattern=Account:Path`, else `--counterpart`, else
+Income/Expenses:Uncategorized by sign. Bank references (FITID,
+CAMT refs, CSV reference column) are kept as split memos, which
+strengthens dedupe. Sub-cent amounts are rejected, never rounded.
+
+```
+kasboek convert statement.csv --rule coffee=Expenses:Food:Coffee
+kasboek convert statement.ofx --into book.journal -o book.journal  # merge, dedupe overlap
+kasboek import my-book statement.sta --account Assets:Bank:Savings
+cat statement.csv | kasboek convert - > book.journal
+kasboek export my-book --format json|csv   # and back out again
+```
+
+Banks whose CSV headers autodetection misses get a small mapping
+file (`--map examples/import-mapping.json`): column names or
+numbers, delimiter, date layout, junk rows to skip, rules. Every
+face takes the plug: CLI `convert`/`import`, `check`/`balance`/
+`report`/`document`/`tui`/`gui` accept any importable file, the web
+GUI/Pages open dialog accepts bank exports and merges them into the
+current book in the browser (WASM `kasboekImport`, local GUI
+`/api/import`). Not covered: GnuCash XML/SQLite (below), PDF
+statements, live bank feeds (PSD2) — a daily statement download +
+re-import is the substitute, and dedupe makes it safe.
+
 ## Honest limits / next steps, in order
 
-1. **No GnuCash import yet.** Real migration = parse GnuCash XML (or its
-   SQLite backend) into the journal model. Doable, mechanical, the
-   obvious next step — and the moment of truth for real data.
+1. **No GnuCash import yet** (bank exports are in, above). Real
+   migration = parse GnuCash XML (or its SQLite backend) into the
+   journal model. Doable, mechanical — and the moment of truth for
+   real data.
 2. **Editing existing transactions** is append-only in spirit: fix the
    journal and re-import adds the corrected txn but doesn't remove the
    wrong one. Needs an explicit `void`/supersede model — Dolt history

@@ -1,0 +1,11 @@
+{
+  "date": "Booking date",
+  "description": "Narrative",
+  "amount": "Value",
+  "reference": "Reference",
+  "date_format": "02/01/2006",
+  "rules": [
+    {"match": "supermarket", "account": "Expenses:Food:Groceries"},
+    {"match": "salary", "account": "Income:Salary"}
+  ]
+}

@@ -33,7 +33,7 @@ form.add{display:flex;gap:.4rem;flex-wrap:wrap;margin:0 0 1rem}form.add input[na
 <button data-v="report">Report (.dj)</button>
 <span style="flex:1"></span>
 <button id="dl-journal">↓ journal</button><button id="dl-dj">↓ report.dj</button>
-<button id="sample">sample</button><label>open <input id="open" type="file" accept=".journal,.txt" class="hidden"></label>
+<button id="sample">sample</button><label>open <input id="open" type="file" accept=".journal,.txt,.csv,.tsv,.ofx,.qfx,.qif,.sta,.mt940,.xml,.json" class="hidden"></label>
 </nav>
 <main>
 <form class="add" id="add">
@@ -109,7 +109,18 @@ function download(name,text){ const a=document.createElement('a');
 $('#dl-journal').onclick=()=>download('book.journal',$('#journal').value);
 $('#dl-dj').onclick=()=>summary&&download('report.dj',summary.document);
 $('#sample').onclick=async()=>{ $('#journal').value=await (await fetch('sample.journal')).text(); refresh(); };
-$('#open').onchange=async e=>{ if(e.target.files[0]){ $('#journal').value=await e.target.files[0].text(); refresh(); } };
+$('#open').onchange=async e=>{ const f=e.target.files[0]; if(!f) return;
+  const text=await f.text();
+  try{ // Bank exports merge into the current book (dedupe by content hash);
+       // a .journal replaces it.
+    if(/\.journal$|\.txt$/i.test(f.name)){ $('#journal').value=text; }
+    else if(window.kasboekImport){ const r=JSON.parse(kasboekImport(f.name,text,$('#journal').value));
+      if(!r.ok) throw new Error(r.error); $('#journal').value=r.journal; }
+    else{ const r=await fetch('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:f.name,text,existing:$('#journal').value})}); const j=await r.json();
+      if(!j.ok) throw new Error(j.error); $('#journal').value=j.journal; }
+    refresh();
+  }catch(err){ $('#status').className='err'; $('#status').textContent='✗ import: '+err.message; } };
 const now=new Date(), pad=n=>String(n).padStart(2,'0');
 document.querySelector('input[name=date]').value=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
 (async()=>{ // WASM on Pages; /api/evaluate when served by `kasboek gui`.
