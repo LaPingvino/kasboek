@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kasboek</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f3ec;--card:#fffdf7;--ink:#22201b;--mut:#6d675c;--acc:#7a4b12;--line:#ddd3c0;--bad:#a11}
+@media(prefers-color-scheme:dark){:root{--bg:#171512;--card:#221f1a;--ink:#eee8da;--mut:#a79c8a;--acc:#e0a458;--line:#3a352c;--bad:#f88}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;gap:1rem;align-items:baseline;flex-wrap:wrap;padding:.8rem 1rem;border-bottom:1px solid var(--line)}
+h1{font-size:1.3rem;margin:0}h1 span{color:var(--acc)}#status{color:var(--mut)}#status.err{color:var(--bad)}
+nav{display:flex;gap:.4rem;padding:.6rem 1rem 0;flex-wrap:wrap}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:.45rem;padding:.35rem .6rem}
+button{cursor:pointer}button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+main{padding:1rem;max-width:1200px;margin:auto}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:start}
+.col h2{font-size:.85rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:.2rem 0 .5rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:.7rem .8rem;margin-bottom:.6rem;cursor:pointer;box-shadow:0 1px 3px #0002}
+.card:hover{border-color:var(--acc)}.card .amt{font-size:1.25rem;font-weight:650;text-align:right}
+.card .path{font-weight:600;word-break:break-all}.card .cur{color:var(--mut);text-align:right;font-size:.85rem}
+#v-balances,#v-register{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--card)}th,td{padding:.4rem .6rem;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+textarea{width:100%;min-height:55vh;font-family:ui-monospace,monospace;font-size:13px}
+pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:1rem;overflow:auto}
+form.add{display:flex;gap:.4rem;flex-wrap:wrap;margin:0 0 1rem}form.add input[name=desc]{flex:1;min-width:10rem}
+.hidden{display:none}.hint{color:var(--mut);font-size:.9rem}
+</style></head><body>
+<header><h1>kas<span>boek</span></h1><span id="status">loading…</span>
+<span class="hint">GnuCash model · text journal · InQuire reports · your book stays in this browser</span></header>
+<nav id="tabs">
+<button data-v="board" class="on">Board</button><button data-v="balances">Balances</button>
+<button data-v="register">Register</button><button data-v="journal">Journal</button>
+<button data-v="report">Report (.dj)</button>
+<span style="flex:1"></span>
+<button id="dl-journal">↓ journal</button><button id="dl-dj">↓ report.dj</button>
+<button id="sample">sample</button><label>open <input id="open" type="file" accept=".journal,.txt" class="hidden"></label>
+</nav>
+<main>
+<form class="add" id="add">
+<input name="date" type="date" required><input name="desc" placeholder="description" required>
+<input name="amount" placeholder="42.17" size="8" required>
+<input name="debit" placeholder="Expenses:Food" list="accts" required>
+<input name="credit" placeholder="Assets:Cash" list="accts" required>
+<input name="currency" value="EUR" size="4"><button>Add transaction</button>
+<datalist id="accts"></datalist></form>
+<section id="v-board" class="board"></section>
+<section id="v-balances" class="hidden"></section>
+<section id="v-register" class="hidden"></section>
+<section id="v-journal" class="hidden"><textarea id="journal" spellcheck="false"></textarea>
+<p class="hint">The journal is the source. Edit it; every view revalidates. Unbalanced = rejected, nothing half-saved.</p></section>
+<section id="v-report" class="hidden"><pre id="dj"></pre>
+<p class="hint">InQuire source: <code>kasboek document book.journal -o report.pdf</code> checks and renders it (PDF/DOCX/HTML…).</p></section>
+</main>
+<script src="wasm_exec.js"></script>
+<script>
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let summary=null, filter='';
+async function evaluate(text){
+  if(window.kasboekEvaluate){ const r=JSON.parse(kasboekEvaluate(text)); if(!r.ok) throw new Error(r.error); return r.summary; }
+  const r=await fetch('/api/evaluate',{method:'POST',body:text}); const j=await r.json();
+  if(!j.ok) throw new Error(j.error); return j.summary;
+}
+async function refresh(){
+  const text=$('#journal').value;
+  try{ summary=await evaluate(text); localStorage.setItem('kasboek.journal',text);
+    $('#status').className=''; $('#status').textContent=
+      `${summary.txns} transactions · ${summary.accounts} accounts · ${summary.period[0]} → ${summary.period[1]} · balanced ✓`;
+    render();
+  }catch(e){ $('#status').className='err'; $('#status').textContent='✗ '+e.message; }
+}
+const TYPES=[['asset','Assets'],['liability','Liabilities'],['equity','Equity'],['income','Income'],['expense','Expenses']];
+function render(){
+  $('#accts').innerHTML=summary.balances.map(b=>`<option value="${esc(b.path)}">`).join('');
+  // Board: Accolade-style cards, one column per account type.
+  $('#v-board').innerHTML=TYPES.map(([ty,label])=>{
+    const cards=summary.balances.filter(b=>b.type===ty).map(b=>
+      `<div class="card" data-acct="${esc(b.path)}"><div class="path">${esc(b.path)}</div>
+       <div class="amt">${esc(b.display)}</div><div class="cur">${esc(b.currency)}</div></div>`).join('');
+    return `<div class="col"><h2>${label}</h2>${cards||'<p class="hint">—</p>'}</div>`;
+  }).join('');
+  document.querySelectorAll('.card').forEach(c=>c.onclick=()=>{filter=c.dataset.acct;show('register');});
+  $('#v-balances').innerHTML='<table><tr><th>Account</th><th>Type</th><th class="n">Balance</th><th></th></tr>'+
+    summary.balances.map(b=>`<tr><td>${esc(b.path)}</td><td>${esc(b.type)}</td><td class="n">${esc(b.display)}</td><td>${esc(b.currency)}</td></tr>`).join('')+'</table>';
+  const rows=[];
+  for(const t of summary.register) for(const s of t.splits){
+    if(filter && !s.Account.startsWith(filter)) continue;
+    rows.push(`<tr><td>${esc(t.date)}</td><td>${esc(t.desc)}</td><td>${esc(s.Account)}</td>
+      <td class="n">${(s.Cents/100).toFixed(2)}</td><td>${esc(s.Currency)}</td></tr>`);
+  }
+  $('#v-register').innerHTML=(filter?`<p>Account <b>${esc(filter)}</b> <button onclick="filter='';render()">show all</button></p>`:'')+
+    '<table><tr><th>Date</th><th>Description</th><th>Account</th><th class="n">Debit+/credit−</th><th></th></tr>'+rows.join('')+'</table>';
+  $('#dj').textContent=summary.document;
+}
+function show(v){ document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  for(const s of ['board','balances','register','journal','report']) $('#v-'+s).classList.toggle('hidden',s!==v); }
+document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.onclick=()=>show(b.dataset.v));
+let deb; $('#journal').addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(refresh,250);});
+$('#add').addEventListener('submit',async e=>{ e.preventDefault(); const f=new FormData(e.target);
+  const m=/^(\d+)(?:[.,](\d{1,2}))?$/.exec(String(f.get('amount')).trim());
+  if(!m) return alert('amount like 42.17');
+  const cents=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));
+  if(!(cents>0)) return alert('amount must be positive');
+  const amt=Math.floor(cents/100)+'.'+String(cents%100).padStart(2,'0');
+  $('#journal').value=$('#journal').value.replace(/\n*$/,'')+
+    `\n\n${f.get('date')} ${f.get('desc')}\n  ${f.get('debit')}  ${amt} ${f.get('currency')}\n  ${f.get('credit')}  -${amt} ${f.get('currency')}\n`;
+  await refresh(); show('board'); });
+function download(name,text){ const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'})); a.download=name; a.click(); }
+$('#dl-journal').onclick=()=>download('book.journal',$('#journal').value);
+$('#dl-dj').onclick=()=>summary&&download('report.dj',summary.document);
+$('#sample').onclick=async()=>{ $('#journal').value=await (await fetch('sample.journal')).text(); refresh(); };
+$('#open').onchange=async e=>{ if(e.target.files[0]){ $('#journal').value=await e.target.files[0].text(); refresh(); } };
+const now=new Date(), pad=n=>String(n).padStart(2,'0');
+document.querySelector('input[name=date]').value=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+(async()=>{ // WASM on Pages; /api/evaluate when served by `kasboek gui`.
+  try{ const go=new Go(); const r=await WebAssembly.instantiateStreaming(fetch('kasboek.wasm'),go.importObject);
+       go.run(r.instance); }catch(e){ /* local GUI mode: no wasm file, API instead */ }
+  $('#journal').value=localStorage.getItem('kasboek.journal') ||
+    await (await fetch('sample.journal')).text().catch(()=> '');
+  refresh();
+})();
+</script></body></html>

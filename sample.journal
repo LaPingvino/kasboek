@@ -1,0 +1,34 @@
+# Generic sample book (not real finances)
+account Assets:Bank:Checking asset EUR
+account Assets:Cash asset EUR
+account Liabilities:CreditCard liability EUR
+account Equity:Opening equity EUR
+account Income:Salary income EUR
+account Expenses:Food:Groceries expense EUR
+account Expenses:Housing:Rent expense EUR
+account Expenses:Transport expense EUR
+
+2026-12-01 Opening balances
+  Assets:Bank:Checking   1000.00
+  Assets:Cash              50.00
+  Equity:Opening        -1050.00
+
+2026-12-02 Groceries
+  Expenses:Food:Groceries  42.17
+  Assets:Bank:Checking    -42.17
+
+2026-12-03 Salary December
+  Assets:Bank:Checking    2000.00
+  Income:Salary          -2000.00
+
+2026-12-05 Rent
+  Expenses:Housing:Rent    650.00
+  Assets:Bank:Checking    -650.00
+
+2026-12-06 Train pass
+  Expenses:Transport        49.00
+  Liabilities:CreditCard   -49.00
+
+2026-12-07 Market
+  Expenses:Food:Groceries   18.30
+  Assets:Cash              -18.30
