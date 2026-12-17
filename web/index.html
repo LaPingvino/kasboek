@@ -11,6 +11,7 @@ h1{font-size:1.3rem;margin:0}h1 span{color:var(--acc)}#status{color:var(--mut)}#
 nav{display:flex;gap:.4rem;padding:.6rem 1rem 0;flex-wrap:wrap}
 button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:.45rem;padding:.35rem .6rem}
 button{cursor:pointer}button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+label.btn{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:.45rem;padding:.35rem .6rem}
 main{padding:1rem;max-width:1200px;margin:auto}
 .board{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:start}
 .col h2{font-size:.85rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:.2rem 0 .5rem}
@@ -33,7 +34,7 @@ form.add{display:flex;gap:.4rem;flex-wrap:wrap;margin:0 0 1rem}form.add input[na
 <button data-v="report">Report (.dj)</button>
 <span style="flex:1"></span>
 <button id="dl-journal">↓ journal</button><button id="dl-dj">↓ report.dj</button>
-<button id="sample">sample</button><label>open <input id="open" type="file" accept=".journal,.txt,.csv,.tsv,.ofx,.qfx,.qif,.sta,.mt940,.xml,.json" class="hidden"></label>
+<button id="sample">sample</button><label class="btn" title="Open a .journal or a bank export: CSV, OFX/QFX, QIF, MT940, CAMT.053 XML, JSON — merged and deduped">open / import <input id="open" type="file" accept=".journal,.txt,.csv,.tsv,.ofx,.qfx,.qif,.sta,.mt940,.xml,.json" class="hidden"></label>
 </nav>
 <main>
 <form class="add" id="add">
